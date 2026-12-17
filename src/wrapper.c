@@ -53,8 +53,12 @@ static void log_state(State *s, const char *event) {
         line, sizeof(line),
         "AMD-H264-FIX pid=%ld event=%s inspected=%lu matched=%lu corrected=%lu skipped=%lu\n",
         (long)getpid(), event, s->inspected, s->matched, s->corrected, s->skipped);
-    if (n > 0)
-        (void)write(STDERR_FILENO, line, (size_t)n < sizeof(line) ? (size_t)n : sizeof(line) - 1);
+    if (n <= 0)
+        return;
+    size_t len = (size_t)n < sizeof(line) ? (size_t)n : sizeof(line) - 1;
+    /* Diagnostics are best effort. Never retry a short or failed write. */
+    if (write(STDERR_FILENO, line, len) != (ssize_t)len)
+        return;
 }
 
 /* As with the underlying driver, callers must finish outstanding operations
