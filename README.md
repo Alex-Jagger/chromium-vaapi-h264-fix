@@ -1,52 +1,73 @@
-# VA-API H.264 workaround for AMD on Linux
+# chromium-vaapi-h264-fix
 
-Some Chromium-based browsers using Mesa radeonsi send an H.264 keyframe
-before its decoder configuration. The sender reports healthy hardware
-encoding while a WebRTC receiver sees frozen or missing video.
+**Does your camera preview move while everyone else sees a frozen frame?**
+On some Linux systems with AMD graphics, Chromium can report hardware H.264
+encoding and send hundreds of frames that a new WebRTC receiver cannot decode.
+This small VA-API proxy repairs one specific cause, an IDR slice appearing
+before its SPS and PPS headers.
 
-This experimental VA-API proxy recognizes exactly three Annex B NAL units
-in the order IDR, SPS, PPS (5, 7, 8). It returns a copy ordered SPS, PPS,
-IDR (7, 8, 5), preserving the bytes of each unit. Other layouts pass through.
+Use it only if your browser already supports H.264 hardware encoding through
+Mesa's `radeonsi` driver. It cannot add codec support or enable acceleration
+by itself. If your unmodified browser already sends working video, skip it.
 
-## Build and test
+## Build and try it
 
-The current source targets Fedora x86-64 with GCC, libva development headers
-and the RPM Fusion driver at `/usr/lib64/dri-freeworld/radeonsi_drv_video.so`.
-That path is compiled into the proxy. Check it before use.
-
-```sh
-./build.sh . build
-```
-
-The script runs unit tests and optionally Valgrind. Use a new output directory
-for each rebuild. Rebuild after libva ABI changes.
-
-## Try a separate browser process
-
-From this directory, use a temporary profile so an existing browser process
-cannot silently take over the launch. Use only a build you trust.
+Use GNU Make, a C11 compiler, pkg-config and libva development headers.
+The driver and headers should come from the same system. Run these commands
+from the repository root.
 
 ```sh
-profile=$(mktemp -d) || exit 1
-LIBVA_DRIVER_NAME=radeonsi LIBVA_DRIVERS_PATH="$PWD/build" AMD_H264_FIX=1 \
-  vivaldi-stable --user-data-dir="$profile" --ozone-platform=wayland \
-  --use-gl=angle --use-angle=gl --enable-features=AcceleratedVideoEncoder \
-  --enable-logging=stderr
+make
+make check
 ```
 
-Check stderr for `AMD-H264-FIX` and `headers-reordered` during a hardware
-H.264 call. Confirm motion at the receiver. Hardware selection depends on
-the browser and GPU. Exit the test browser to stop using the proxy. The
-temporary profile remains on disk. No system driver changes are required.
+Check the **Mesa backend** path printed by the build. It must point to the
+real H.264-capable Mesa driver. To change it, use
+`make BACKEND=/absolute/path/to/radeonsi_drv_video.so`. The build remembers
+that choice until `make clean`.
 
-## Evidence and scope
+Fully quit the browser, including background processes. Set `browser` to its
+executable name or path and keep your usual video acceleration flags.
 
-Earlier tests on a Ryzen 7 5700G with Fedora 44 verified Chrome in Teams
-and Vivaldi 8.3 in synthetic WebRTC loopback at 360p, 720p and 1080p.
-The Vivaldi hardware tests explicitly selected the AMD render node and
-overrode the GPU blocklist. The example above leaves those choices to the
-browser. Other browsers and distributions remain unverified.
+```sh
+browser=chromium
+LIBVA_DRIVERS_PATH="$PWD/build" "$browser" --enable-features=AcceleratedVideoEncoder
+```
 
-See [Chromium 574768145](https://issues.chromium.org/issues/574768145),
-[the reproducer](https://issues.chromium.org/issues/585794850) and
-[libva header ordering guidance](https://github.com/intel/libva/pull/902).
+The proxy activates when loaded. The environment setting applies only to this
+process and its children. Existing browser processes can silently reuse the
+old driver. Keep the override out of your global environment.
+
+**Check the result** with a second participant or the
+[optional synthetic WebRTC test](docs/testing.md). A local preview and a
+hardware encoder indicator alone cannot verify that a receiver sees motion.
+
+## Install or remove
+
+```sh
+make install PREFIX="$HOME/.local"
+LIBVA_DRIVERS_PATH="$HOME/.local/lib/chromium-vaapi-h264-fix" "$browser" --enable-features=AcceleratedVideoEncoder
+```
+
+The only installed file is `radeonsi_drv_video.so` in the private directory
+above. Never replace the driver in your system's DRI directory.
+To stop using the proxy, quit the browser and relaunch without the override.
+Remove the installed copy with `make uninstall PREFIX="$HOME/.local"`.
+
+## Scope
+
+Tested with native Chrome and Vivaldi on a Ryzen 7 5700G running Fedora 44.
+Other Chromium builds may work if they load the system libva driver.
+Flatpak and Snap packages may use a different driver stack or lack access
+to the library. Keep the browser sandbox enabled.
+
+- [Test procedure and results](docs/testing.md)
+- [How the fix works, driver selection and packaging](docs/technical-details.md)
+- [Chromium issue](https://issues.chromium.org/issues/574768145) · [Reproducer](https://issues.chromium.org/issues/585794850) · [libva guidance](https://github.com/intel/libva/pull/902)
+
+After a browser or driver update, retest without the proxy. Retire the
+workaround when the system driver alone produces working video.
+
+## License
+
+[GNU GPL version 3 or later](LICENSE) (`GPL-3.0-or-later`).

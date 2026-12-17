@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Build and test
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:24.04', 'fedora:44', 'archlinux:base']
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Install build dependencies
+        run: |
+          case "${{ matrix.image }}" in
+            ubuntu:*)
+              apt-get update
+              apt-get install -y gcc libc6-dev git make pkg-config libva-dev ca-certificates ;;
+            fedora:*)
+              dnf install -y gcc git make pkgconf-pkg-config libva-devel ;;
+            archlinux:*)
+              pacman -Syu --noconfirm --needed gcc git make pkgconf libva ;;
+          esac
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build, test and stage one library
+        run: |
+          make -j2 check CFLAGS="-O2 -Werror"
+          stage=$(mktemp -d)
+          make install PREFIX=/usr DESTDIR="$stage"
+          test -s "$stage/usr/lib/chromium-vaapi-h264-fix/radeonsi_drv_video.so"
+          test "$(find "$stage" -type f | wc -l)" -eq 1
+          make uninstall PREFIX=/usr DESTDIR="$stage"
+          test -z "$(find "$stage" -type f)"
+      - name: Run unit tests under ASan and UBSan
+        if: matrix.image == 'ubuntu:24.04'
+        run: |
+          make clean
+          make check CFLAGS="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all"
