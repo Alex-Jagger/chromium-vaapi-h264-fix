@@ -1,14 +1,18 @@
 # chromium-vaapi-h264-fix
 
-**Does your camera preview move while everyone else sees a frozen frame?**
-On some Linux systems with AMD graphics, Chromium can report hardware H.264
-encoding and send hundreds of frames that a new WebRTC receiver cannot decode.
-This small VA-API proxy repairs one specific cause, an IDR slice appearing
-before its SPS and PPS headers.
+I ran into this problem using Microsoft Teams in Chrome on Fedora 44 with
+a Ryzen 7 5700G. With hardware H.264 encoding enabled, my camera preview
+looked fine and Teams reported that it was sending video. The other
+participant saw one frozen frame from my camera and never saw my screen
+share. Both worked when I switched to software encoding.
 
-Use it only if your browser already supports H.264 hardware encoding through
-Mesa's `radeonsi` driver. It cannot add codec support or enable acceleration
-by itself. If your unmodified browser already sends working video, skip it.
+On this setup, Chromium and Mesa's `radeonsi` driver produced H.264 video
+with the first keyframe (IDR) before the headers needed to decode it
+(SPS and PPS). This VA-API proxy moves those headers ahead of the IDR
+without re-encoding the video. That fixed both the camera and screen
+sharing in my Teams call.
+
+**All code in this repository was written by AI (OpenAI Codex).**
 
 ## Build and try it
 
@@ -38,9 +42,8 @@ The proxy activates when loaded. The environment setting applies only to this
 process and its children. Existing browser processes can silently reuse the
 old driver. Keep the override out of your global environment.
 
-**Check the result** with a second participant or the
-[optional synthetic WebRTC test](docs/testing.md). A local preview and a
-hardware encoder indicator alone cannot verify that a receiver sees motion.
+Ask another participant to confirm they can see motion, or run the
+[local WebRTC test](docs/testing.md).
 
 ## Install or remove
 
@@ -56,7 +59,8 @@ Remove the installed copy with `make uninstall PREFIX="$HOME/.local"`.
 
 ## Scope
 
-Tested with native Chrome and Vivaldi on a Ryzen 7 5700G running Fedora 44.
+The local WebRTC test reproduced the problem in both Chrome and Vivaldi.
+The proxy requires a working H.264 hardware encoder on Mesa `radeonsi`.
 Other Chromium builds may work if they load the system libva driver.
 Flatpak and Snap packages may use a different driver stack or lack access
 to the library. Keep the browser sandbox enabled.
