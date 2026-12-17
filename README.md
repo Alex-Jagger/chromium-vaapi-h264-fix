@@ -12,6 +12,10 @@ with the first keyframe (IDR) before the headers needed to decode it
 without re-encoding the video. That fixed both the camera and screen
 sharing in my Teams call.
 
+Given the limited upstream attention [this issue](https://issues.chromium.org/issues/574768145)
+has received so far, and [Chromium's official stance on Linux VA-API support](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/docs/gpu/vaapi.md#vaapi-on-linux),
+I decided to share the workaround I've been using myself.
+
 **All code in this repository was written by AI (OpenAI Codex).**
 
 ## Build and try it
